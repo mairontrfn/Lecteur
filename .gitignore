@@ -1,0 +1,7 @@
+.gradle/
+build/
+local.properties
+*.log
+# Téléchargés au moment de la compilation (voir .github/workflows/build.yml)
+app/src/main/jniLibs/
+app/src/main/assets/voix/

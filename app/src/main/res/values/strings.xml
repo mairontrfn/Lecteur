@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Lecteur d\'écran</string>
+    <string name="service_desc">Affiche une bulle flottante qui permet de lire à haute voix les textes présents à l\'écran. Aucune donnée ne quitte le téléphone.</string>
+</resources>

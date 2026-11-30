@@ -7,18 +7,66 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: unzip -q LecteurEcran.zip
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
-      - run: gradle assembleDebug
-        working-directory: LecteurEcran
+
+      - name: Moteur vocal (sherpa-onnx, bibliothèques natives)
+        run: |
+          set -euo pipefail
+          V=1.12.20
+          curl -fsSL --retry 3 -o sherpa.tar.bz2 \
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/v$V/sherpa-onnx-v$V-android.tar.bz2"
+          mkdir -p sherpa
+          tar -xjf sherpa.tar.bz2 -C sherpa
+          for abi in arm64-v8a x86_64; do
+            mkdir -p "app/src/main/jniLibs/$abi"
+            cp "sherpa/jniLibs/$abi/libsherpa-onnx-jni.so" \
+               "sherpa/jniLibs/$abi/libonnxruntime.so" \
+               "app/src/main/jniLibs/$abi/"
+          done
+          ls -la app/src/main/jniLibs/*
+
+      - name: Voix française (Piper siwis, licence CC BY 4.0)
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o voix.tar.bz2 \
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fr_FR-siwis-medium.tar.bz2"
+          mkdir -p voixtmp app/src/main/assets/voix
+          tar -xjf voix.tar.bz2 -C voixtmp
+          d=voixtmp/vits-piper-fr_FR-siwis-medium
+          cp "$d/fr_FR-siwis-medium.onnx" "$d/tokens.txt" app/src/main/assets/voix/
+          cp -r "$d/espeak-ng-data" app/src/main/assets/voix/
+          du -sh app/src/main/assets/voix
+
+      - name: Compiler l'APK
+        run: |
+          set +e
+          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" -ne 0 ]; then
+            python3 - <<'PY'
+          import re
+          lines = open('build.log', errors='replace').read().splitlines()
+          pat = re.compile(r'^e: |error|What went wrong|FAILED|Caused by|Could not|Unresolved|not found|No such', re.I)
+          keep = [l for l in lines if pat.search(l)][:40]
+          text = "\n".join(keep) or "\n".join(lines[-40:])
+          text = text.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+          print("::error title=Erreur de build::" + text)
+          PY
+          fi
+          exit $code
+
+      - name: Taille de l'APK
+        run: ls -la app/build/outputs/apk/debug/
+
       - uses: actions/upload-artifact@v4
         with:
           name: lecteur-ecran-apk
-          path: LecteurEcran/app/build/outputs/apk/debug/app-debug.apk
-
+          path: app/build/outputs/apk/debug/app-debug.apk
